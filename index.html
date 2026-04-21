@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>12-Hour Counter Pro</title>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --card-bg: #ffffff;
+            --text-main: #1e40af;
+            --text-sub: #64748b;
+            --input-border: #cbd5e1;
+            --history-bg: #fafafa;
+        }
+
+        [data-theme="dark"] {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --text-main: #60a5fa;
+            --text-sub: #94a3b8;
+            --input-border: #475569;
+            --history-bg: #334155;
+        }
+
+        body { 
+            font-family: -apple-system, sans-serif; 
+            display: flex; align-items: center; justify-content: center; 
+            min-height: 100vh; margin: 0; 
+            background-color: var(--bg); 
+            transition: background-color 0.3s ease;
+            padding: 20px;
+        }
+
+        .card { 
+            background: var(--card-bg); 
+            padding: 2rem; border-radius: 24px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2); 
+            text-align: center; width: 350px; 
+            transition: background-color 0.3s ease;
+        }
+
+        #labelDisplay { font-size: 1.1rem; font-weight: 600; color: var(--text-sub); margin-bottom: 0.5rem; text-transform: uppercase; }
+        #counter { font-size: 5rem; font-weight: 800; color: var(--text-main); margin-bottom: 0.5rem; }
+        #timerDisplay { font-family: monospace; font-size: 1.5rem; color: #ef4444; margin-bottom: 1.5rem; font-weight: bold; }
+
+        .main-btn { 
+            width: 100%; padding: 16px; font-size: 1.2rem; font-weight: 600; 
+            cursor: pointer; border: none; border-radius: 12px; 
+            background: #2563eb; color: white; transition: 0.2s; 
+        }
+        .main-btn:disabled { background: #475569; color: #94a3b8; cursor: not-allowed; }
+
+        .history-section { 
+            margin-top: 20px; text-align: left; max-height: 120px; 
+            overflow-y: auto; border: 1px solid var(--input-border); 
+            padding: 10px; border-radius: 8px; font-size: 0.85rem; 
+            background: var(--history-bg); 
+        }
+        .history-item { padding: 6px 0; border-bottom: 1px solid var(--input-border); color: var(--text-sub); }
+
+        .settings { margin-top: 25px; padding-top: 15px; border-top: 1px solid var(--input-border); font-size: 0.8rem; color: var(--text-sub); }
+        input { 
+            width: 85%; padding: 8px; border: 1px solid var(--input-border); 
+            border-radius: 6px; text-align: center; margin-bottom: 8px; 
+            background: var(--card-bg); color: var(--text-sub);
+        }
+        .sub-btn { background: #64748b; padding: 8px; font-size: 0.75rem; border-radius: 6px; color: white; border: none; cursor: pointer; margin: 2px; }
+        .theme-btn { background: #f59e0b; font-weight: bold; }
+        .danger-btn { background: #dc2626; width: 100%; margin-top: 10px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="labelDisplay">My Counter</div>
+    <div id="counter">0</div>
+    <div id="timerDisplay">Ready!</div>
+    <button id="actionBtn" class="main-btn" onclick="handlePress()">PRESS BUTTON</button>
+
+    <div class="history-section" id="historyLog"></div>
+
+    <div class="settings">
+        <p>EDIT TRACKER</p>
+        <input type="text" id="labelInput" placeholder="Label Name">
+        <input type="number" id="startInput" placeholder="Set Count Value">
+        <br>
+        <button class="sub-btn" onclick="applySettings()">Update</button>
+        <button class="sub-btn theme-btn" onclick="toggleTheme()">Dark/Light</button>
+        <button class="sub-btn" onclick="clearHistory()">Clear Logs</button>
+        <button class="sub-btn danger-btn" onclick="resetEverything()">RESET ALL DATA</button>
+    </div>
+</div>
+
+<script>
+    const LOCK_DURATION = 12 * 60 * 60 * 1000;
+    const btn = document.getElementById('actionBtn');
+    const labelDiv = document.getElementById('labelDisplay');
+    const counterDiv = document.getElementById('counter');
+    const timerDiv = document.getElementById('timerDisplay');
+    const historyDiv = document.getElementById('historyLog');
+
+    let count = parseInt(localStorage.getItem('savedCount')) || 0;
+    let lastPressTime = parseInt(localStorage.getItem('savedTime')) || 0;
+    let history = JSON.parse(localStorage.getItem('savedHistory')) || [];
+    let labelName = localStorage.getItem('savedLabel') || "My Counter";
+    let theme = localStorage.getItem('savedTheme') || "light";
+
+    document.documentElement.setAttribute('data-theme', theme);
+
+    function refresh() {
+        counterDiv.innerText = count;
+        labelDiv.innerText = labelName;
+        const now = Date.now();
+        const timePassed = now - lastPressTime;
+
+        if (timePassed < LOCK_DURATION) {
+            btn.disabled = true;
+            const remaining = LOCK_DURATION - timePassed;
+            const h = Math.floor(remaining / 3600000);
+            const m = Math.floor((remaining % 3600000) / 60000);
+            const s = Math.floor((remaining % 60000) / 1000);
+            timerDiv.innerText = `${h}h ${m}m ${s}s`;
+            timerDiv.style.color = "#ef4444";
+        } else {
+            btn.disabled = false;
+            timerDiv.innerText = "READY";
+            timerDiv.style.color = "#10b981";
+        }
+
+        if (history.length === 0) {
+            historyDiv.innerHTML = '<div style="color: #94a3b8; text-align: center;">No history yet</div>';
+        } else {
+            historyDiv.innerHTML = history.map(item => `<div class="history-item">#${item.val}: ${item.time}</div>`).join('');
+        }
+    }
+
+    async function handlePress() {
+        if (Notification.permission === "default") await Notification.requestPermission();
+        count++;
+        lastPressTime = Date.now();
+        history.unshift({ val: count, time: new Date().toLocaleString() });
+        save();
+        refresh();
+        setTimeout(() => {
+            if (Notification.permission === "granted") {
+                new Notification(`${labelName} Ready!`, { body: "You can press the button again." });
+            }
+            refresh();
+        }, LOCK_DURATION);
+    }
+
+    function toggleTheme() {
+        theme = (theme === "light") ? "dark" : "light";
+        document.documentElement.setAttribute('data-theme', theme);
+        save();
+    }
+
+    function applySettings() {
+        const lIn = document.getElementById('labelInput');
+        const sIn = document.getElementById('startInput');
+        if (lIn.value.trim()) labelName = lIn.value.trim();
+        if (sIn.value.trim()) count = parseInt(sIn.value);
+        save();
+        refresh();
+        lIn.value = ""; sIn.value = "";
+    }
+
+    function clearHistory() {
+        if(confirm("Clear logs?")) { history = []; save(); refresh(); }
+    }
+
+    function resetEverything() {
+        if(confirm("Wipe all data?")) {
+            count = 0; lastPressTime = 0; history = []; labelName = "My Counter"; theme = "light";
+            localStorage.clear();
+            document.documentElement.setAttribute('data-theme', 'light');
+            refresh();
+        }
+    }
+
+    function save() {
+        localStorage.setItem('savedCount', count);
+        localStorage.setItem('savedTime', lastPressTime);
+        localStorage.setItem('savedHistory', JSON.stringify(history));
+        localStorage.setItem('savedLabel', labelName);
+        localStorage.setItem('savedTheme', theme);
+    }
+
+    setInterval(refresh, 1000);
+    refresh();
+</script>
+
+</body>
+</html>
